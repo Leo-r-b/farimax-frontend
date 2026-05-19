@@ -2,7 +2,7 @@
 // Real-time updates are handled via Socket.IO (see socket.ts)
 
 import axios from 'axios';
-import type { Lote, Reator, Analiselab, Laudo, TanquePulmao, TanqueResumo, ProcessoLog } from '../types';
+import type { Lote, Reator, Analiselab, Laudo, TanquePulmao, TanqueResumo, ProcessoLog, ReactorBatch, AcidificationCycle, RestTankBatch, ReanalysisRequest, TankPulmaoEntry, TankPulmaoMovement, TankPulmaoComposition, ProducaoData } from '../types';
 
 // Dynamic API URL — works with localhost, LAN IPs, tunnels, and production
 // Priority: VITE_API_URL env var → same-origin detection → fallback
@@ -409,4 +409,129 @@ export async function markConversationRead(convId: string) {
 export async function getChatUnreadCount() {
   const { data } = await api.get('/chat/unread-count');
   return data.count as number;
+}
+
+// ─── Produção (Bateladas) ──────────────────────────────────────────────────────
+
+export async function fetchBateladas(): Promise<ReactorBatch[]> {
+  const { data } = await api.get('/producao/bateladas');
+  return data;
+}
+
+export async function fetchBateladaAtiva(reactorId: string): Promise<ReactorBatch | null> {
+  const { data } = await api.get(`/producao/reatores/${reactorId}/batelada-ativa`);
+  return data;
+}
+
+export async function criarBatelada(reactorId: string): Promise<ReactorBatch> {
+  const { data } = await api.post(`/producao/reatores/${reactorId}/criar-batelada`);
+  return data;
+}
+
+export async function adicionarTanquePulmao(reactorId: string, quantity: number): Promise<ReactorBatch> {
+  const { data } = await api.post(`/producao/reatores/${reactorId}/adicionar-tanque-pulmao`, { quantity });
+  return data;
+}
+
+export async function marcarBateladaCompleta(reactorId: string): Promise<ReactorBatch> {
+  const { data } = await api.post(`/producao/reatores/${reactorId}/marcar-completo`);
+  return data;
+}
+
+export async function atualizarTemperatura(reactorId: string, temperature: number): Promise<ReactorBatch> {
+  const { data } = await api.patch(`/producao/reatores/${reactorId}/temperatura`, { temperature });
+  return data;
+}
+
+export async function iniciarAquecimento(reactorId: string): Promise<ReactorBatch> {
+  const { data } = await api.post(`/producao/reatores/${reactorId}/iniciar-aquecimento`);
+  return data;
+}
+
+export async function iniciarAcidificacao(reactorId: string): Promise<ReactorBatch> {
+  const { data } = await api.post(`/producao/reatores/${reactorId}/iniciar-acidificacao`);
+  return data;
+}
+
+export async function enviarDescanso(reactorId: string, payload: { quantity: number; phFinal?: number; agtPercentual?: number }): Promise<RestTankBatch> {
+  const { data } = await api.post(`/producao/reatores/${reactorId}/enviar-descanso`, payload);
+  return data;
+}
+
+// ─── Acidification Cycles ──────────────────────────────────────────────────────
+
+export async function fetchCiclos(batchId: string): Promise<AcidificationCycle[]> {
+  const { data } = await api.get(`/ciclos/${batchId}`);
+  return data;
+}
+
+export async function fetchReatorCiclos(reactorId: string): Promise<AcidificationCycle[]> {
+  const { data } = await api.get(`/producao/reatores/${reactorId}/ciclos`);
+  return data;
+}
+
+export async function criarCiclo(batchId: string, payload: { acidificationMinutes?: number; phBefore?: number }): Promise<AcidificationCycle> {
+  const { data } = await api.post(`/ciclos/${batchId}/criar`, payload);
+  return data;
+}
+
+export async function iniciarCiclo(cycleId: string): Promise<AcidificationCycle> {
+  const { data } = await api.post(`/ciclos/${cycleId}/iniciar`);
+  return data;
+}
+
+export async function finalizarCiclo(cycleId: string, payload: { phAfter: number; observation?: string }): Promise<AcidificationCycle> {
+  const { data } = await api.post(`/ciclos/${cycleId}/finalizar`, payload);
+  return data;
+}
+
+// ─── Laboratório (Reanálises) ─────────────────────────────────────────────────
+
+export async function fetchReanalisesPendentes(): Promise<ReanalysisRequest[]> {
+  const { data } = await api.get('/laboratorio/reanalises-pendentes');
+  return data;
+}
+
+export async function responderReanalise(id: string, payload: { phMeasured: number; acidificationMinutes?: number; observation?: string }): Promise<ReanalysisRequest> {
+  const { data } = await api.post(`/laboratorio/reanalises/${id}/responder`, payload);
+  return data;
+}
+
+export async function phPosCiclo(id: string, payload: { phAfter: number; observation?: string }): Promise<ReanalysisRequest> {
+  const { data } = await api.post(`/laboratorio/reanalises/${id}/ph-pos-ciclo`, payload);
+  return data;
+}
+
+// ─── Tanque Pulmão (Extended) ─────────────────────────────────────────────────
+
+export async function fetchTankComposition(): Promise<TankPulmaoComposition> {
+  const { data } = await api.get('/tanque-pulmao/composicao');
+  return data;
+}
+
+export async function confirmarEntradaTanque(payload: { lotId: string; quantity: number; agtPercentual?: number; potentialAcid?: number }): Promise<TankPulmaoEntry> {
+  const { data } = await api.post('/tanque-pulmao/entrada-confirmada', payload);
+  return data;
+}
+
+export async function saidaParaReator(payload: { quantity: number; destinationReactorId: string }): Promise<{ movement: TankPulmaoMovement; agtUsed: number; quantityTransferred: number }> {
+  const { data } = await api.post('/tanque-pulmao/saida-para-reator', payload);
+  return data;
+}
+
+// ─── Descanso ──────────────────────────────────────────────────────────────────
+
+export async function fetchDescansoBateladas(): Promise<RestTankBatch[]> {
+  const { data } = await api.get('/descanso/bateladas');
+  return data;
+}
+
+export async function fetchTodasDescansoBateladas(): Promise<RestTankBatch[]> {
+  const { data } = await api.get('/descanso/bateladas/todas');
+  return data;
+}
+
+export async function finalizarDescanso(id: string): Promise<RestTankBatch> {
+  const { data } = await api.post(`/descanso/${id}/finalizar`);
+  return data;
 }

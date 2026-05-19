@@ -1,11 +1,11 @@
 import * as React from 'react';
 import { useState, useEffect, useCallback } from 'react';
-import { Cog, ArrowRight, Scale, Thermometer, Droplets, Gauge } from 'lucide-react';
-import type { Lote, Reator, Analiselab, TanquePulmao, TanqueResumo } from '../types';
+import { Cog, ArrowRight, Scale, Thermometer, Droplets, Gauge, Beaker } from 'lucide-react';
+import type { Lote, Reator, Analiselab, TanquePulmao, TanqueResumo, ReactorBatch, AcidificationCycle, RestTankBatch, ReanalysisRequest, ProducaoData } from '../types';
 import { StatusBadge } from './ui/StatusBadge';
 import { SectionCard, StatsCard, FlowNote } from './ui/SharedUI';
-import { updateLote } from '../lib/api';
-import { fetchTanqueResumo } from '../lib/api';
+import { updateLote, fetchTanqueResumo, fetchBateladas, fetchDescansoBateladas, fetchReanalisesPendentes, fetchTankComposition } from '../lib/api';
+import { onProducaoUpdate } from '../lib/socket';
 import { ReatorStateMachineCard } from './producao/ReatorStateMachineCard';
 import { DescansoTimerPanel } from './producao/DescansoTimerPanel';
 import { EfficiencyReportPanel } from './producao/EfficiencyReportPanel';
@@ -101,19 +101,48 @@ function StockIndicator({ resumo }: { resumo: TanqueResumo | null }) {
 
 export function ProducaoModule({ lotes, reatores, analises, tanquePulmao, onRefresh }: Props) {
   const [tanqueResumo, setTanqueResumo] = useState<TanqueResumo | null>(null);
+  const [bateladas, setBateladas] = useState<ReactorBatch[]>([]);
+  const [restBatches, setRestBatches] = useState<RestTankBatch[]>([]);
+  const [reanalises, setReanalises] = useState<ReanalysisRequest[]>([]);
 
   const loadResumo = useCallback(async () => {
     try {
-      const resumo = await fetchTanqueResumo();
+      const [resumo, bats, rests, reans] = await Promise.all([
+        fetchTanqueResumo(),
+        fetchBateladas(),
+        fetchDescansoBateladas(),
+        fetchReanalisesPendentes(),
+      ]);
       setTanqueResumo(resumo);
+      setBateladas(bats);
+      setRestBatches(rests);
+      setReanalises(reans);
     } catch {}
   }, []);
 
   useEffect(() => { loadResumo(); }, [loadResumo, tanquePulmao]);
 
+  // Listen for real-time production updates
+  useEffect(() => {
+    const off = onProducaoUpdate((data: ProducaoData) => {
+      if (data.batches) setBateladas(data.batches);
+      if (data.restBatches) setRestBatches(data.restBatches);
+      if (data.reanalyses) setReanalises(data.reanalyses);
+    });
+    return () => { off(); };
+  }, []);
+
   const lotesAprovados = lotes.filter(l => l.status === 'comercial' && l.decisaoComercial === 'aprovado');
   const emProducao = lotes.filter(l => l.status === 'producao');
   const reatoresAtivos = reatores.filter(r => r.fase !== 'inicio').length;
+
+  // Cargas aprovadas aguardando destino — lotes with pesoLiquido and aprovado status but not yet in production
+  const cargasAprovadas = lotes.filter(l =>
+    (l.status === 'pesagem_final' || l.status === 'comercial') &&
+    l.decisaoComercial === 'aprovado' &&
+    l.pesoLiquido &&
+    l.pesoLiquido > 0
+  );
 
   return (
     <div className="space-y-5">
@@ -127,6 +156,38 @@ export function ProducaoModule({ lotes, reatores, analises, tanquePulmao, onRefr
 
       {/* Stock indicator — compact */}
       <StockIndicator resumo={tanqueResumo} />
+
+      {/* Reanalises pendentes alert */}
+      {reanalises.length > 0 && (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4">
+          <p className="text-xs font-bold text-amber-700 flex items-center gap-2">
+            <Beaker className="h-4 w-4" />
+            {reanalises.length} reanálise(s) pendente(s) do laboratório
+          </p>
+        </div>
+      )}
+
+      {/* Cargas aprovadas aguardando destino */}
+      {cargasAprovadas.length > 0 && (
+        <div className="rounded-2xl border border-[#2d5a27]/30 bg-[#e8f2e8] p-4 space-y-2">
+          <p className="text-xs font-bold text-[#2d5a27] flex items-center gap-2">
+            <Scale className="h-4 w-4" />
+            Cargas Aprovadas Aguardando Destino ({cargasAprovadas.length})
+          </p>
+          {cargasAprovadas.map(lote => (
+            <div key={lote.nodeId} className="flex items-center justify-between gap-3 bg-white rounded-xl border border-[#4a8a42]/20 px-4 py-2.5">
+              <div className="flex-1 min-w-0">
+                <span className="font-mono text-xs font-bold text-[#2d5a27]">{lote.lotId}</span>
+                <span className="text-xs text-[#6b8a6b] ml-2">{lote.produto} · {lote.placa}</span>
+              </div>
+              <div className="text-right">
+                <span className="text-sm font-bold tabular-nums text-[#1a2e1a]">{(lote.pesoLiquido || 0).toLocaleString('pt-BR')} kg</span>
+                {lote.agtReal && <span className="text-[10px] text-[#6b8a6b] ml-1">AGT {lote.agtReal.toFixed(1)}%</span>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Main layout: reatores left, panels right */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -142,16 +203,20 @@ export function ProducaoModule({ lotes, reatores, analises, tanquePulmao, onRefr
               </h3>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              {reatores.map(r => (
-                <ReatorStateMachineCard
-                  key={r.num}
-                  reator={r}
-                  lotesAprovados={lotesAprovados}
-                  tanqueResumo={tanqueResumo}
-                  operador="Operador"
-                  onRefresh={onRefresh}
-                />
-              ))}
+              {reatores.map(r => {
+                const batch = bateladas.find(b => b.reactorId === r.num && !['concluido', 'vazio'].includes(b.status));
+                return (
+                  <ReatorStateMachineCard
+                    key={r.num}
+                    reator={r}
+                    lotesAprovados={lotesAprovados}
+                    tanqueResumo={tanqueResumo}
+                    operador="Operador"
+                    batch={batch || null}
+                    onRefresh={onRefresh}
+                  />
+                );
+              })}
             </div>
           </div>
 
@@ -178,12 +243,12 @@ export function ProducaoModule({ lotes, reatores, analises, tanquePulmao, onRefr
 
         {/* Right: Descanso + Eficiência */}
         <div className="space-y-5">
-          <DescansoTimerPanel lotes={lotes} onRefresh={onRefresh} />
+          <DescansoTimerPanel lotes={lotes} restBatches={restBatches} onRefresh={onRefresh} />
           <EfficiencyReportPanel lotes={lotes} />
         </div>
       </div>
 
-      <FlowNote text="Fluxo: <strong>... Comercial → Produção (consumo por volume do tanque) → Descanso (24h) → Tridecanter → Estoque</strong>" />
+      <FlowNote text="Fluxo: <strong>... Comercial → Produção (consumo por volume do tanque) → Acidificação → pH Check → Descanso (24h) → Tridecanter → Estoque</strong>" />
     </div>
   );
 }

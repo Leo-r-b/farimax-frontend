@@ -1,11 +1,12 @@
 import * as React from 'react';
 import { useState, useEffect } from 'react';
 import { Timer, Droplets, ArrowRight, Check } from 'lucide-react';
-import type { Lote } from '../../types';
-import { updateLote } from '../../lib/api';
+import type { Lote, RestTankBatch } from '../../types';
+import { updateLote, finalizarDescanso } from '../../lib/api';
 
 interface Props {
   lotes: Lote[];
+  restBatches: RestTankBatch[];
   onRefresh: () => void;
 }
 
@@ -48,10 +49,12 @@ function Countdown24h({ dataFim, onDone }: { dataFim: string; onDone?: () => voi
   );
 }
 
-export function DescansoTimerPanel({ lotes, onRefresh }: Props) {
+export function DescansoTimerPanel({ lotes, restBatches, onRefresh }: Props) {
   const [advancing, setAdvancing] = useState<string | null>(null);
 
+  // Merge: show both legacy lotes in descanso and new rest batches
   const descansando = lotes.filter(l => l.status === 'descanso' && l.dataFimDescanso);
+  const allRestBatches = restBatches || [];
 
   const handleDrenarAgua = async (lote: Lote) => {
     setAdvancing(lote.nodeId);
@@ -69,16 +72,53 @@ export function DescansoTimerPanel({ lotes, onRefresh }: Props) {
     } finally { setAdvancing(null); }
   };
 
-  if (descansando.length === 0) return null;
+  const handleFinalizarDescanso = async (id: string) => {
+    setAdvancing(id);
+    try {
+      await finalizarDescanso(id);
+      onRefresh();
+    } finally { setAdvancing(null); }
+  };
+
+  const hasItems = descansando.length > 0 || allRestBatches.length > 0;
+  if (!hasItems) return null;
 
   return (
     <div className="rounded-2xl border border-[#06b6d4]/30 bg-white overflow-hidden">
       <div className="flex items-center gap-2 px-4 py-3 border-b border-[#e8ece8] bg-[#ecfeff]">
         <Timer className="h-4 w-4 text-[#0e7490]" />
         <span className="text-sm font-bold text-[#0e7490]">Descanso 24h</span>
-        <span className="ml-auto text-[10px] font-semibold rounded-full bg-[#0e7490]/10 text-[#0e7490] px-2 py-0.5">{descansando.length}</span>
+        <span className="ml-auto text-[10px] font-semibold rounded-full bg-[#0e7490]/10 text-[#0e7490] px-2 py-0.5">{descansando.length + allRestBatches.length}</span>
       </div>
       <div className="p-3 space-y-3">
+        {/* New rest batch items */}
+        {allRestBatches.map(rb => {
+          const isDone = rb.expectedFinishAt && new Date(rb.expectedFinishAt).getTime() <= Date.now();
+          const isAdv = advancing === rb.id;
+
+          return (
+            <div key={rb.id} className="rounded-xl border border-[#e8ece8] bg-[#f8faf8] p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-xs font-bold text-[#0e7490]">R{rb.sourceReactorId.replace('r', '')} → Descanso</span>
+                {isDone && <span className="text-[10px] font-bold text-[#2d5a27] bg-[#e8f2e8] rounded-full px-2 py-0.5">✓ 24h</span>}
+              </div>
+              <div className="text-xs text-[#6b8a6b]">{rb.quantity.toLocaleString('pt-BR')} kg · AGT {rb.agtPercentual?.toFixed(1) || '—'}% · pH {rb.phFinal?.toFixed(2) || '—'}</div>
+              {rb.expectedFinishAt && <Countdown24h dataFim={rb.expectedFinishAt} />}
+              {isDone && (
+                <div className="flex gap-2">
+                  <button onClick={() => handleFinalizarDescanso(rb.id)} disabled={isAdv} className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-[#2d5a27] hover:bg-[#3a7231] disabled:opacity-40 py-2 text-xs font-bold text-white transition-all">
+                    <Check className="h-3.5 w-3.5" />Finalizar Descanso
+                  </button>
+                  <button onClick={() => handleFinalizarDescanso(rb.id)} disabled={isAdv} className="flex-1 flex items-center justify-center gap-1.5 rounded-xl bg-[#4c1d95] hover:bg-[#5b21b6] disabled:opacity-40 py-2 text-xs font-bold text-white transition-all">
+                    <ArrowRight className="h-3.5 w-3.5" />Enviar p/ Tridecanter
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+
+        {/* Legacy lotes in descanso */}
         {descansando.map(lote => {
           const isDone = lote.dataFimDescanso && new Date(lote.dataFimDescanso).getTime() <= Date.now();
           const isAdv = advancing === lote.nodeId;

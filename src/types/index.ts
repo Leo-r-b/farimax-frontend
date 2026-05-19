@@ -167,3 +167,132 @@ export type AppModule =
   | 'estoque'
   | 'admin-database'
   | 'alertas';
+
+// ─── Production batch system types ──────────────────────────────────────────
+
+export type BateladaStatus = 'vazio' | 'carregando' | 'completo' | 'aquecendo' | 'acidificando' | 'ph_check' | 'aprovado' | 'descanso' | 'concluido';
+export type AcidificationStatus = 'none' | 'pending' | 'in_progress' | 'complete';
+export type SourceType = 'truck_lot' | 'tanque_pulmao';
+
+export interface ReactorBatch {
+  id: string;
+  reactorId: string;
+  status: BateladaStatus;
+  totalQuantity: number;
+  theoreticalAgt: number;
+  currentPh?: number;
+  phTarget: number;
+  acidificationStatus: AcidificationStatus;
+  currentTemperature: number;
+  createdAt: string;
+  completedAt?: string;
+  sentToRestAt?: string;
+  createdBy: string;
+  sources: ReactorBatchSource[];
+}
+
+export interface ReactorBatchSource {
+  id: string;
+  batchId: string;
+  sourceType: SourceType;
+  lotId?: string;
+  tanquePulmaoMovementId?: string;
+  quantity: number;
+  agtPercentual: number;
+  potentialAcid: number;
+  createdAt: string;
+}
+
+export interface TankPulmaoEntry {
+  id: string;
+  lotId: string;
+  quantity: number;
+  agtPercentual: number;
+  potentialAcid: number;
+  entryDate?: string;
+  createdBy: string;
+  status: 'pendente' | 'confirmada';
+  createdAt: string;
+}
+
+export interface TankPulmaoMovement {
+  id: string;
+  type: 'entry' | 'exit';
+  quantity: number;
+  agtAverageUsed: number;
+  potentialAcid: number;
+  destinationReactorId?: string;
+  destinationBatchId?: string;
+  beforeStock: number;
+  afterStock: number;
+  beforeAgtAverage: number;
+  afterAgtAverage: number;
+  createdAt: string;
+  createdBy: string;
+}
+
+export interface TankPulmaoComposition {
+  entries: TankPulmaoEntry[];
+  totalQuantity: number;
+  agtAverage: number;
+}
+
+export type ReanalysisStatus = 'pendente' | 'respondida' | 'aprovada' | 'necessita_novo_ciclo';
+
+export interface ReanalysisRequest {
+  id: string;
+  batchId: string;
+  reactorId: string;
+  status: ReanalysisStatus;
+  requestedBy: string;
+  requestedAt: string;
+  answeredBy?: string;
+  answeredAt?: string;
+  phMeasured?: number;
+  acidificationMinutes?: number;
+  observation: string;
+}
+
+export type CycleStatus = 'aguardando_pH' | 'tempo_definido' | 'aguardando_80_graus' | 'pronto_para_iniciar' | 'em_andamento' | 'finalizado_aguardando_reanalise' | 'ph_aprovado' | 'necessita_novo_ciclo';
+
+export interface AcidificationCycle {
+  id: string;
+  batchId: string;
+  cycleNumber: number;
+  phBefore?: number;
+  acidificationMinutes?: number;
+  minTemperatureRequired: number;
+  temperatureAtStart?: number;
+  startedAt?: string;
+  finishedAt?: string;
+  startedBy: string;
+  phAfter?: number;
+  analystId: string;
+  status: CycleStatus;
+  observation: string;
+}
+
+export type RestBatchStatus = 'em_descanso' | 'concluido';
+
+export interface RestTankBatch {
+  id: string;
+  sourceReactorId: string;
+  sourceBatchId: string;
+  quantity: number;
+  agtPercentual?: number;
+  phFinal?: number;
+  startedAt: string;
+  expectedFinishAt?: string;
+  finishedAt?: string;
+  status: RestBatchStatus;
+  createdBy: string;
+}
+
+export interface ProducaoData {
+  batches: ReactorBatch[];
+  cycles: AcidificationCycle[];
+  restBatches: RestTankBatch[];
+  reanalyses: ReanalysisRequest[];
+  tankEntries: TankPulmaoEntry[];
+  tankMovements: TankPulmaoMovement[];
+}

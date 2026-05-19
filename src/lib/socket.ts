@@ -1,5 +1,5 @@
 import { io, Socket } from 'socket.io-client';
-import type { Lote, Reator, Analiselab, Laudo, TanquePulmao, ProcessoLog } from '../types';
+import type { Lote, Reator, Analiselab, Laudo, TanquePulmao, ProcessoLog, ProducaoData } from '../types';
 import type { NotificationType } from './notificationStore';
 import { useSessionStore } from './authStore';
 
@@ -163,4 +163,12 @@ export function onNotificationBroadcast(callback: (event: ServerNotification) =>
   const s = getSocket();
   s.on('notification:broadcast', callback);
   return () => s.off('notification:broadcast', callback);
+}
+
+// ─── Production batch subscriptions ──────────────────────────────────
+
+export function onProducaoUpdate(callback: (data: ProducaoData) => void) {
+  const s = getSocket();
+  s.on('producao:updated', callback);
+  return () => s.off('producao:updated', callback);
 }

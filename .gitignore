@@ -40,3 +40,5 @@ tunnel.bat
 
 # Test
 coverage/
+.vercel
+.env*.local

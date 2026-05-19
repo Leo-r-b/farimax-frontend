@@ -1,15 +1,16 @@
 import * as React from 'react';
 import { useState, useEffect, useCallback } from 'react';
 import { Thermometer, FlaskConical, ChevronRight, Check, AlertTriangle, Clock, ArrowRight, Play, Droplets } from 'lucide-react';
-import type { Reator, Lote, Analiselab, ReatFase, TanqueResumo } from '../../types';
+import type { Reator, Lote, Analiselab, ReatFase, TanqueResumo, ReactorBatch } from '../../types';
 import { REAT_FASES } from '../../lib/theme';
-import { updateReator, updateLote, createTanquePulmao, createProcessoLog, consumirTanquePulmao } from '../../lib/api';
+import { updateReator, updateLote, createTanquePulmao, createProcessoLog, consumirTanquePulmao, criarBatelada, adicionarTanquePulmao, marcarBateladaCompleta, atualizarTemperatura, iniciarAquecimento, iniciarAcidificacao } from '../../lib/api';
 
 interface Props {
   reator: Reator;
   lotesAprovados: Lote[];
   tanqueResumo: TanqueResumo | null;
   operador: string;
+  batch: ReactorBatch | null;
   onRefresh: () => void;
 }
 
@@ -74,7 +75,7 @@ function TempRangeIndicator({ temp }: { temp: number }) {
   );
 }
 
-export function ReatorStateMachineCard({ reator, lotesAprovados, tanqueResumo, operador, onRefresh }: Props) {
+export function ReatorStateMachineCard({ reator, lotesAprovados, tanqueResumo, operador, batch, onRefresh }: Props) {
   const [saving, setSaving] = useState(false);
   const [tempInput, setTempInput] = useState(String(reator.temp));
   const [phInput, setPhInput] = useState(reator.ph.toFixed(2));
