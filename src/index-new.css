@@ -1,0 +1,44 @@
+/* Tailwind CSS v3 */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ─── Farimax Light Theme — Verde Escuro + Neutros ──────────── */
+* { box-sizing: border-box; }
+
+body {
+  background-color: #f0f2f0;
+  color: #1a2e1a;
+  font-family: 'Inter', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: #e8ece8; }
+::-webkit-scrollbar-thumb { background: #b0c8b0; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #7a9e7a; }
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 120 25% 14%;
+    --muted: 120 10% 95%;
+    --muted-foreground: 120 15% 40%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 120 25% 14%;
+    --border: 120 12% 84%;
+    --input: 120 12% 84%;
+    --card: 0 0% 100%;
+    --card-foreground: 120 25% 14%;
+    --primary: 120 35% 26%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 120 10% 95%;
+    --secondary-foreground: 120 25% 14%;
+    --accent: 120 10% 95%;
+    --accent-foreground: 120 25% 14%;
+    --destructive: 0 85% 55%;
+    --destructive-foreground: 0 0% 100%;
+    --ring: 120 35% 26%;
+    --radius: 0.5rem;
+  }
+}
